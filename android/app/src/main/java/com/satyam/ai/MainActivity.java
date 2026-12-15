@@ -438,55 +438,61 @@ public class MainActivity extends Activity {
             return;
         }
 
-        String q = command.toLowerCase(Locale.ROOT);
-        q = q.replace("व्हाट्सएप", "whatsapp")
-             .replace("व्हाट्सऐप", "whatsapp")
-             .replaceAll("\\s+", " ").trim();
+        String q = command
+            .replace("व्हाट्सएप", "whatsapp")
+            .replace("व्हाट्सऐप", "whatsapp")
+            .replaceAll("\\s+", " ").trim();
 
-        q = q.replaceFirst("^.*?whatsapp", "").trim();
+        q = q.replaceFirst("(?i)^.*?whatsapp", "").trim();
         q = q.replaceFirst(
             "^(?:(?:में|me|पर|par)\\s*)?(?:(?:खोलो|खोल|जाओ|open|launch|jao|kholo)\\s*)?(?:(?:और|aur|and)\\s*)?", "");
 
         java.util.regex.Matcher matcher =
             java.util.regex.Pattern.compile(
-                "^(.+?)\\s+(?:को|ko)\\s+(.+?)\\s*(?:लिखो|लिख|likho|likh|भेजो|भेज|bhejo|bhej|send|message|मैसेज करो)?$",
+                "^(.+?)\\s+(?:को|ko)\\s+(.+?)(?:\\s+(?:लिखो|लिख|likho|likh|भेजो|भेज|bhejo|bhej|send|message|मैसेज करो))?$",
                 java.util.regex.Pattern.CASE_INSENSITIVE
             ).matcher(q);
 
         if (!matcher.find()) {
-            status.setText("उदाहरण: WhatsApp में Rahul को Hi लिखो");
+            status.setText("उदाहरण: WhatsApp खोलो और Rahul को Hi लिखो");
             return;
         }
 
         String contactName = matcher.group(1).trim();
         String message = matcher.group(2).trim();
 
-        if (message.isEmpty()) message = "Hi";
+        if (contactName.isEmpty() || message.isEmpty()) {
+            status.setText("Contact aur message dobara boliye");
+            return;
+        }
 
         String wanted = normalize(contactName);
-        String phoneNumber = null;
+        if (wanted.isEmpty()) {
+            status.setText("Contact name samajh nahi aaya");
+            return;
+        }
+
+        java.util.LinkedHashMap<String, String> matches =
+            new java.util.LinkedHashMap<>();
 
         try (Cursor c = getContentResolver().query(
             ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
             new String[]{
                 ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
                 ContactsContract.CommonDataKinds.Phone.NUMBER
-            },
-            null, null, null)) {
+            }, null, null,
+            ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " ASC")) {
 
             if (c != null) {
                 while (c.moveToNext()) {
                     String name = c.getString(0);
                     String number = c.getString(1);
 
-                    if (name != null && number != null) {
-                        String actual = normalize(name);
-                        if (actual.equals(wanted) ||
-                            actual.contains(wanted) ||
-                            wanted.contains(actual)) {
-                            phoneNumber = number;
-                            break;
-                        }
+                    if (name != null && number != null &&
+                        normalize(name).equals(wanted)) {
+                        String digits = number.replaceAll("\\D", "");
+                        if (digits.length() == 10) digits = "91" + digits;
+                        if (!digits.isEmpty()) matches.put(digits, name);
                     }
                 }
             }
@@ -495,14 +501,28 @@ public class MainActivity extends Activity {
             return;
         }
 
-        if (phoneNumber == null) {
-            status.setText("Contact nahi mila: " + contactName);
+        if (matches.isEmpty()) {
+            status.setText("Exact contact nahi mila: " + contactName);
             return;
         }
 
-        String digits = phoneNumber.replaceAll("\\D", "");
-        if (digits.length() == 10) digits = "91" + digits;
+        String[] numbers = matches.keySet().toArray(new String[0]);
+        String[] names = matches.values().toArray(new String[0]);
 
+        if (numbers.length == 1) {
+            openWhatsAppDraft(numbers[0], message);
+            return;
+        }
+
+        new AlertDialog.Builder(this)
+            .setTitle("Kaunsa " + contactName + "?")
+            .setItems(names, (dialog, which) ->
+                openWhatsAppDraft(numbers[which], message))
+            .setNegativeButton("Cancel", null)
+            .show();
+    }
+
+    void openWhatsAppDraft(String digits, String message) {
         try {
             Uri uri = Uri.parse("https://wa.me/" + digits +
                 "?text=" + Uri.encode(message));
@@ -510,7 +530,7 @@ public class MainActivity extends Activity {
             Intent intent = new Intent(Intent.ACTION_VIEW, uri);
             intent.setPackage("com.whatsapp");
             startActivity(intent);
-            status.setText("WhatsApp draft ready. Send दबाने से पहले जाँचें।");
+            status.setText("Message draft ready. Check before sending.");
         } catch (Exception e) {
             try {
                 Intent fallback = new Intent(
