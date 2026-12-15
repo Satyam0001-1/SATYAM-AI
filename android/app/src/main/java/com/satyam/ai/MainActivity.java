@@ -191,7 +191,8 @@ public class MainActivity extends Activity {
         settings.setOnClickListener(v -> openSettings());
         assistant.setOnClickListener(v -> requestAssistantRole());
         pdfFolder.setOnClickListener(v -> choosePdfFolder());
-        allFiles.setOnClickListener(v -> requestAllFilesAccess());
+        allFiles.setText("Choose PDF Folder");
+        allFiles.setOnClickListener(v -> choosePdfFolder());
         accessibility.setOnClickListener(v -> {
             try {
                 startActivity(new Intent(
@@ -700,12 +701,7 @@ public class MainActivity extends Activity {
         String n = normalize(alias);
 
         if(isFileCommand(command)) {
-            if (Build.VERSION.SDK_INT >= 30 &&
-                    !Environment.isExternalStorageManager()) {
-                status.setText("पहले Enable All Files Access दबाकर अनुमति दें");
-                return;
-            }
-            searchDeviceFiles(command);
+            searchPdf(command);
             return;
         }
 
@@ -895,26 +891,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    void requestAllFilesAccess() {
-        if (Build.VERSION.SDK_INT >= 30) {
-            if (Environment.isExternalStorageManager()) {
-                status.setText("All Files Access already enabled");
-                return;
-            }
 
-            try {
-                Intent intent = new Intent(
-                    android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                    Uri.parse("package:" + getPackageName())
-                );
-                startActivity(intent);
-            } catch (Exception e) {
-                status.setText("Permission settings unavailable");
-            }
-        } else {
-            status.setText("Storage access is managed by Android");
-        }
-    }
 
 
     boolean isFileCommand(String command) {
