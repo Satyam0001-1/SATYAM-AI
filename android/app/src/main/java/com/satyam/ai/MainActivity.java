@@ -365,10 +365,10 @@ public class MainActivity extends Activity {
         if ((lowerCommand.contains("whatsapp") ||
              lowerCommand.contains("व्हाट्सएप") ||
              lowerCommand.contains("व्हाट्सऐप")) &&
-            (lowerCommand.contains("को") || lowerCommand.contains(" ko ")) &&
-            (lowerCommand.contains("लिखो") || lowerCommand.contains("likho") ||
-             lowerCommand.contains("भेजो") || lowerCommand.contains("bhejo") ||
-             lowerCommand.contains("message"))) {
+            (lowerCommand.contains(" को ") || lowerCommand.contains(" ko ")) &&
+            (lowerCommand.contains("लिख") || lowerCommand.contains("likh") ||
+             lowerCommand.contains("भेज") || lowerCommand.contains("bhej") ||
+             lowerCommand.contains("message") || lowerCommand.contains("मैसेज"))) {
             handleWhatsAppCommand(command);
             return;
         }
@@ -440,11 +440,17 @@ public class MainActivity extends Activity {
 
         String q = command.toLowerCase(Locale.ROOT);
         q = q.replace("व्हाट्सएप", "whatsapp")
-             .replace("व्हाट्सऐप", "whatsapp");
+             .replace("व्हाट्सऐप", "whatsapp")
+             .replaceAll("\\s+", " ").trim();
+
+        q = q.replaceFirst("^.*?whatsapp", "").trim();
+        q = q.replaceFirst(
+            "^(?:(?:में|me|पर|par)\\s*)?(?:(?:खोलो|खोल|जाओ|open|launch|jao|kholo)\\s*)?(?:(?:और|aur|and)\\s*)?", "");
 
         java.util.regex.Matcher matcher =
             java.util.regex.Pattern.compile(
-                "whatsapp\\s*(?:में|me)?\\s*(.+?)\\s*(?:को|ko)\\s*(.+?)\\s*(?:लिखो|likho|भेजो|bhejo|send|message)"
+                "^(.+?)\\s+(?:को|ko)\\s+(.+?)\\s*(?:लिखो|लिख|likho|likh|भेजो|भेज|bhejo|bhej|send|message|मैसेज करो)?$",
+                java.util.regex.Pattern.CASE_INSENSITIVE
             ).matcher(q);
 
         if (!matcher.find()) {
