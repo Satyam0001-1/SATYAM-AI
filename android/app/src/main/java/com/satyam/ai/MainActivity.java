@@ -273,7 +273,27 @@ public class MainActivity extends Activity {
             {"प्लेस्टोर","playstore"},
             {"सेटिंग","settings"},
             {"सेटिंग्स","settings"},
-            {"कैमरा खोलो","camera"}
+            {"कैमरा खोलो","camera"},
+            {"एक्टू","aktu"},
+            {"ए के टी यू","aktu"},
+            {"मैथ","math"},
+            {"गणित","math"},
+            {"कंप्यूटर","computer"},
+            {"कम्प्यूटर","computer"},
+            {"डीएसटीएल","dstl"},
+            {"डी एस टी एल","dstl"},
+            {"डीएस","ds"},
+            {"डेटा स्ट्रक्चर","data structure"},
+            {"डाटा स्ट्रक्चर","data structure"},
+            {"सीओए","coa"},
+            {"सी ओ ए","coa"},
+            {"यूएचवी","uhv"},
+            {"यू एच वी","uhv"},
+            {"लिनियर अलजेब्रा","linear algebra"},
+            {"लीनियर अलजेब्रा","linear algebra"},
+            {"पिछले साल","previous year"},
+            {"पुराना","previous"},
+            {"प्रश्न पत्र","question paper"}
         };
 
         String result = s.toLowerCase(Locale.ROOT);
