@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SATYAM AI</title>
+<style>
+body {
+  margin: 0;
+  background: #080d19;
+  color: white;
+  font-family: Arial;
+  text-align: center;
+}
+header { padding: 25px; color: #42d9ff; }
+main {
+  max-width: 500px;
+  margin: 30px auto;
+  padding: 20px;
+}
+#chat {
+  background: #121c30;
+  padding: 15px;
+  height: 350px;
+  overflow-y: auto;
+  border-radius: 15px;
+  text-align: left;
+}
+input {
+  width: 68%;
+  padding: 14px;
+  border-radius: 10px;
+  border: 0;
+}
+button {
+  padding: 13px;
+  border: 0;
+  border-radius: 10px;
+  background: #00bce8;
+  margin: 5px;
+}
+</style>
+</head>
+<body>
+
+<header>
+<h1>SATYAM AI</h1>
+<p>● PERSONAL AI ASSISTANT</p>
+</header>
+
+<main>
+<div id="chat">
+<p>SATYAM AI: नमस्ते! मैं आपका Personal AI हूं।</p>
+</div>
+
+<br>
+<input id="message" placeholder="अपना आदेश लिखें...">
+<button onclick="sendMessage()">Send</button>
+<br>
+<button onclick="speak()">🎤 Speak to SATYAM AI</button>
+</main>
+
+<script>
+const chat = document.getElementById("chat");
+
+function addMessage(text) {
+  const p = document.createElement("p");
+  p.textContent = text;
+  chat.appendChild(p);
+  chat.scrollTop = chat.scrollHeight;
+}
+
+async function sendMessage() {
+  const input = document.getElementById("message");
+  const message = input.value.trim();
+  if (!message) return;
+
+  addMessage("आप: " + message);
+  input.value = "";
+
+  try {
+    const response = await fetch("http://127.0.0.1:8001/command", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({message})
+    });
+
+    const data = await response.json();
+    addMessage("SATYAM AI: " + (data.response || "आदेश प्राप्त हुआ।"));
+  } catch (error) {
+    addMessage("SATYAM AI: Backend से connection नहीं हुआ।");
+  }
+}
+
+function speak() {
+  const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Speech) {
+    addMessage("SATYAM AI: Voice recognition उपलब्ध नहीं है।");
+    return;
+  }
+
+  const recognition = new Speech();
+  recognition.lang = "hi-IN";
+  recognition.onresult = (event) => {
+    document.getElementById("message").value =
+      event.results[0][0].transcript;
+    sendMessage();
+  };
+  recognition.start();
+}
+</script>
+</body>
+</html>
