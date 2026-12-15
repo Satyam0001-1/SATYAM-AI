@@ -57,36 +57,7 @@ public class MainActivity extends Activity {
         updateAccessibilityStatus();
     }
 
-    void updateAccessibilityStatus() {
-        if (accessibilityStatus == null) return;
 
-        android.view.accessibility.AccessibilityManager manager =
-            (android.view.accessibility.AccessibilityManager)
-            getSystemService(ACCESSIBILITY_SERVICE);
-
-        boolean enabled = false;
-
-        if (manager != null) {
-            for (android.accessibilityservice.AccessibilityServiceInfo info :
-                    manager.getEnabledAccessibilityServiceList(
-                        android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_ALL_MASK)) {
-
-                if (info.getResolveInfo() != null &&
-                    info.getResolveInfo().serviceInfo != null &&
-                    getPackageName().equals(
-                        info.getResolveInfo().serviceInfo.packageName) &&
-                    SatyamAccessibilityService.class.getName().equals(
-                        info.getResolveInfo().serviceInfo.name)) {
-                    enabled = true;
-                    break;
-                }
-            }
-        }
-
-        accessibilityStatus.setText(
-            enabled ? "Accessibility: Enabled" : "Accessibility: Disabled"
-        );
-    }
 
     void buildDashboard() {
         LinearLayout page = new LinearLayout(this);
