@@ -3,100 +3,227 @@ package com.satyam.ai;
 import android.app.*;
 import android.os.*;
 import android.content.*;
+import android.content.pm.*;
 import android.speech.RecognizerIntent;
+import android.view.*;
 import android.widget.*;
 import java.util.*;
 
 public class MainActivity extends Activity {
+
     EditText input;
-    TextView output;
+    TextView status;
+    LinearLayout appList;
+    ArrayList<ResolveInfo> apps = new ArrayList<>();
+    PackageManager pm;
 
     @Override
     public void onCreate(Bundle b) {
         super.onCreate(b);
+        pm = getPackageManager();
 
-        LinearLayout layout = new LinearLayout(this);
-        layout.setOrientation(1);
-        layout.setPadding(24, 40, 24, 24);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(1);
+        root.setPadding(20, 30, 20, 20);
 
         TextView title = new TextView(this);
         title.setText("SATYAM AI");
         title.setTextSize(30);
-        layout.addView(title);
+        root.addView(title);
 
         input = new EditText(this);
-        input.setHint("अपना आदेश लिखें...");
-        layout.addView(input);
+        input.setHint("App ka naam ya command likhen...");
+        root.addView(input);
 
         Button voice = new Button(this);
         voice.setText("Speak to SATYAM AI");
-        layout.addView(voice);
+        root.addView(voice);
 
-        Button send = new Button(this);
-        send.setText("Send Command");
-        layout.addView(send);
+        Button search = new Button(this);
+        search.setText("Search / Open App");
+        root.addView(search);
 
-        output = new TextView(this);
-        output.setTextSize(18);
-        layout.addView(output);
+        Button refresh = new Button(this);
+        refresh.setText("Refresh App List");
+        root.addView(refresh);
 
-        setContentView(layout);
+        status = new TextView(this);
+        status.setTextSize(16);
+        root.addView(status);
+
+        ScrollView scroll = new ScrollView(this);
+        appList = new LinearLayout(this);
+        appList.setOrientation(1);
+        scroll.addView(appList);
+
+        root.addView(scroll, new LinearLayout.LayoutParams(
+                -1, 0, 1));
+
+        setContentView(root);
 
         voice.setOnClickListener(v -> {
-            Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-            i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+            Intent i = new Intent(
+                    RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            i.putExtra(
+                    RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                     RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-            i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN");
+            i.putExtra(
+                    RecognizerIntent.EXTRA_LANGUAGE,
+                    "hi-IN");
+
             try {
                 startActivityForResult(i, 10);
             } catch (Exception e) {
-                output.setText("Voice recognition उपलब्ध नहीं है।");
+                status.setText("Voice recognition unavailable");
             }
         });
 
-        send.setOnClickListener(v -> execute(input.getText().toString()));
+        search.setOnClickListener(v ->
+                openApp(input.getText().toString()));
+
+        refresh.setOnClickListener(v -> loadApps());
+
+        loadApps();
     }
 
     @Override
-    protected void onActivityResult(int request, int result, Intent data) {
+    protected void onActivityResult(
+            int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (request == 10 && result == RESULT_OK && data != null) {
+
+        if (request == 10 && result == RESULT_OK
+                && data != null) {
             ArrayList<String> words =
-                data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+                    data.getStringArrayListExtra(
+                            RecognizerIntent.EXTRA_RESULTS);
+
             if (words != null && !words.isEmpty()) {
                 input.setText(words.get(0));
-                execute(words.get(0));
+                openApp(words.get(0));
             }
         }
     }
 
-    void execute(String command) {
-        String c = command.toLowerCase(Locale.ROOT);
-        String url = null;
+    void loadApps() {
+        appList.removeAllViews();
+        apps.clear();
 
-        if (c.contains("youtube") || c.contains("यूट्यूब"))
-            url = "https://www.youtube.com";
-        else if (c.contains("whatsapp") || c.contains("व्हाट्सएप"))
-            url = "https://wa.me/";
-        else if (c.contains("facebook") || c.contains("फेसबुक"))
-            url = "https://www.facebook.com";
-        else if (c.contains("chrome") || c.contains("google") || c.contains("क्रोम"))
-            url = "https://www.google.com";
-        else if (c.contains("play store") || c.contains("प्ले स्टोर"))
-            url = "https://play.google.com/store";
+        Intent intent = new Intent(Intent.ACTION_MAIN);
+        intent.addCategory(Intent.CATEGORY_LAUNCHER);
 
-        try {
-            if (c.contains("settings") || c.contains("सेटिंग")) {
-                startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS));
-                output.setText("Settings खोल रहा हूँ।");
-            } else if (url != null) {
-                startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)));
-                output.setText("आदेश पूरा किया: " + command);
-            } else {
-                output.setText("यह आदेश अभी उपलब्ध नहीं है।");
+        List<ResolveInfo> found =
+                pm.queryIntentActivities(intent, 0);
+
+        Collections.sort(found, (a, b) ->
+                a.loadLabel(pm).toString().compareToIgnoreCase(
+                        b.loadLabel(pm).toString()));
+
+        for (ResolveInfo app : found) {
+            if (app.activityInfo.packageName.equals(
+                    getPackageName())) continue;
+
+            apps.add(app);
+
+            Button item = new Button(this);
+            item.setText(app.loadLabel(pm).toString());
+            item.setAllCaps(false);
+
+            item.setOnClickListener(v ->
+                    launch(app));
+
+            appList.addView(item);
+        }
+
+        status.setText("Available Apps: " + apps.size());
+    }
+
+    void openApp(String command) {
+        String query = command.toLowerCase(Locale.ROOT)
+                .trim();
+
+        String[] remove = {
+                "खोल दो", "खोलो", "खोल", "चलाओ",
+                "चालू करो", "open", "launch", "start",
+                "khol do", "kholo", "khol", "chalao"
+        };
+
+        for (String word : remove) {
+            query = query.replace(word, " ");
+        }
+
+        query = query.replaceAll("\\s+", " ").trim();
+
+        if (query.isEmpty()) {
+            status.setText("App ka naam batayein");
+            return;
+        }
+
+        ResolveInfo best = null;
+
+        for (ResolveInfo app : apps) {
+            String label = app.loadLabel(pm).toString()
+                    .toLowerCase(Locale.ROOT);
+
+            if (label.equals(query)) {
+                best = app;
+                break;
             }
-        } catch (Exception e) {
-            output.setText("App नहीं खुल पाया।");
+        }
+
+        if (best == null) {
+            for (ResolveInfo app : apps) {
+                String label = app.loadLabel(pm).toString()
+                        .toLowerCase(Locale.ROOT);
+
+                if (label.contains(query) ||
+                        query.contains(label)) {
+                    best = app;
+                    break;
+                }
+            }
+        }
+
+        if (best == null &&
+                (query.contains("gallery") ||
+                 query.contains("गैलरी"))) {
+            for (ResolveInfo app : apps) {
+                String label = app.loadLabel(pm).toString()
+                        .toLowerCase(Locale.ROOT);
+
+                if (label.contains("photos")) {
+                    best = app;
+                    break;
+                }
+            }
+        }
+
+        if (best == null) {
+            status.setText("App nahi mila: " + query);
+            return;
+        }
+
+        launch(best);
+    }
+
+    void launch(ResolveInfo app) {
+        String packageName =
+                app.activityInfo.packageName;
+
+        Intent launchIntent =
+                pm.getLaunchIntentForPackage(packageName);
+
+        if (launchIntent != null) {
+            try {
+                startActivity(launchIntent);
+                status.setText("Opening: " +
+                        app.loadLabel(pm));
+            } catch (Exception e) {
+                status.setText("App open nahi hua");
+            }
+        } else {
+            status.setText("Launch unavailable");
         }
     }
 }
+0
+
