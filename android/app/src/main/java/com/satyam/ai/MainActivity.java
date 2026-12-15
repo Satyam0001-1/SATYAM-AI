@@ -317,6 +317,7 @@ public class MainActivity extends Activity {
             }
         }
 
+        n = n.replaceAll("(bhai|भाई|ji|jii|जी|sir)$", "");
         return n;
     }
 
@@ -629,7 +630,10 @@ public class MainActivity extends Activity {
                 || lowerCommand.contains("भेज")
                 || lowerCommand.contains("bhej")
                 || lowerCommand.contains("message")
+                || lowerCommand.contains("msg")
                 || lowerCommand.contains("मैसेज")
+                || lowerCommand.contains("करो")
+                || lowerCommand.contains("karo")
                 || lowerCommand.contains("hello")
                 || lowerCommand.contains("hlo");
 
@@ -748,6 +752,10 @@ public class MainActivity extends Activity {
 
         String contactName = matcher.group(1).trim();
         String message = matcher.group(2).trim();
+        message = message
+            .replaceAll("(?i)^(?:msg|message|मैसेज|संदेश)\\s*", "")
+            .replaceAll("(?i)\\s*(?:karo|करो|bhejo|भेजो|bhej|भेज|send|likho|लिखो|likh|लिख)$", "")
+            .trim();
 
         if (contactName.isEmpty() || message.isEmpty()) {
             status.setText("Contact aur message dobara boliye");
