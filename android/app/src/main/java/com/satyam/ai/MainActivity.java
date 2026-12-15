@@ -5,101 +5,214 @@ import android.os.*;
 import android.content.*;
 import android.content.pm.*;
 import android.speech.RecognizerIntent;
+import android.graphics.Color;
+import android.graphics.Typeface;
 import android.view.*;
 import android.widget.*;
+import android.text.*;
+import android.net.Uri;
+import androidx.documentfile.provider.DocumentFile;
 import java.util.*;
 
 public class MainActivity extends Activity {
 
     EditText input;
-    TextView status;
-    LinearLayout appList;
+    TextView status, recentView, historyView, countView;
+    LinearLayout appList, recentList;
     ArrayList<ResolveInfo> apps = new ArrayList<>();
+    ArrayList<String> recent = new ArrayList<>();
+    ArrayList<String> history = new ArrayList<>();
     PackageManager pm;
+    SharedPreferences prefs;
+
+    int bg = Color.rgb(12,18,32);
+    int panel = Color.rgb(28,39,58);
+    int blue = Color.rgb(65,175,255);
 
     @Override
     public void onCreate(Bundle b) {
         super.onCreate(b);
         pm = getPackageManager();
+        prefs = getSharedPreferences("satyam_ai", MODE_PRIVATE);
+        loadSavedData();
+        buildDashboard();
+        loadApps();
+        updateViews();
 
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(1);
-        root.setPadding(20, 30, 20, 20);
+        if (Intent.ACTION_ASSIST.equals(getIntent().getAction())) {
+            new Handler().postDelayed(() -> startVoice(), 700);
+        }
+    }
+
+    void buildDashboard() {
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(1);
+        page.setPadding(18,24,18,15);
+        page.setBackgroundColor(bg);
 
         TextView title = new TextView(this);
         title.setText("SATYAM AI");
+        title.setTextColor(Color.WHITE);
         title.setTextSize(30);
-        root.addView(title);
+        title.setTypeface(null, Typeface.BOLD);
+        page.addView(title);
+
+        TextView sub = new TextView(this);
+        sub.setText("YOUR PERSONAL ASSISTANT");
+        sub.setTextColor(blue);
+        sub.setTextSize(12);
+        page.addView(sub);
+
+        TextView welcome = new TextView(this);
+        welcome.setText("नमस्ते! मैं आपकी क्या मदद कर सकता हूँ?");
+        welcome.setTextColor(Color.WHITE);
+        welcome.setTextSize(16);
+        welcome.setPadding(0,18,0,15);
+        page.addView(welcome);
 
         input = new EditText(this);
-        input.setHint("App ka naam ya command likhen...");
-        root.addView(input);
+        input.setSingleLine(true);
+        input.setHint("App का नाम या command लिखें...");
+        input.setTextColor(Color.WHITE);
+        input.setHintTextColor(Color.LTGRAY);
+        input.setPadding(14,10,14,10);
+        input.setBackgroundColor(panel);
+        page.addView(input);
 
-        Button voice = new Button(this);
-        voice.setText("Speak to SATYAM AI");
-        root.addView(voice);
+        Button voice = makeButton("🎤  Speak to SATYAM AI");
+        page.addView(voice);
 
-        Button search = new Button(this);
-        search.setText("Search / Open App");
-        root.addView(search);
+        Button search = makeButton("Search / Open App");
+        page.addView(search);
 
-        Button refresh = new Button(this);
-        refresh.setText("Refresh App List");
-        root.addView(refresh);
+        Button settings = makeButton("Phone Settings");
+        page.addView(settings);
+
+        Button assistant = makeButton("Set SATYAM as Default Assistant");
+        page.addView(assistant);
+
+        Button pdfFolder = makeButton("Choose AKTU PDF Folder");
+        page.addView(pdfFolder);
+
+        Button refresh = makeButton("Refresh App List");
+        page.addView(refresh);
 
         status = new TextView(this);
-        status.setTextSize(16);
-        root.addView(status);
+        status.setTextColor(Color.rgb(80,220,160));
+        status.setTextSize(15);
+        status.setPadding(4,12,4,12);
+        page.addView(status);
+
+        countView = new TextView(this);
+        countView.setTextColor(blue);
+        countView.setTextSize(14);
+        page.addView(countView);
 
         ScrollView scroll = new ScrollView(this);
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(1);
+
+        addHeading(content,"RECENT APPS");
+        recentList = new LinearLayout(this);
+        recentList.setOrientation(1);
+        content.addView(recentList);
+
+        addHeading(content,"COMMAND HISTORY");
+        historyView = addText(content);
+
+        addHeading(content,"ALL AVAILABLE APPS");
         appList = new LinearLayout(this);
         appList.setOrientation(1);
-        scroll.addView(appList);
+        content.addView(appList);
 
-        root.addView(scroll, new LinearLayout.LayoutParams(
-                -1, 0, 1));
+        scroll.addView(content);
+        page.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
 
-        setContentView(root);
+        setContentView(page);
 
-        voice.setOnClickListener(v -> {
-            Intent i = new Intent(
-                    RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-            i.putExtra(
-                    RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                    RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-            i.putExtra(
-                    RecognizerIntent.EXTRA_LANGUAGE,
-                    "hi-IN");
-
-            try {
-                startActivityForResult(i, 10);
-            } catch (Exception e) {
-                status.setText("Voice recognition unavailable");
-            }
-        });
-
+        voice.setOnClickListener(v -> startVoice());
         search.setOnClickListener(v ->
-                openApp(input.getText().toString()));
-
+                executeCommand(input.getText().toString()));
         refresh.setOnClickListener(v -> loadApps());
+        settings.setOnClickListener(v -> openSettings());
+        assistant.setOnClickListener(v -> requestAssistantRole());
+        pdfFolder.setOnClickListener(v -> choosePdfFolder());
 
-        loadApps();
+        input.setOnEditorActionListener((v,action,event) -> {
+            executeCommand(input.getText().toString());
+            return true;
+        });
+    }
+
+    Button makeButton(String text) {
+        Button b = new Button(this);
+        b.setText(text);
+        b.setAllCaps(false);
+        b.setTextSize(14);
+        return b;
+    }
+
+    void addHeading(LinearLayout box,String text) {
+        TextView t = new TextView(this);
+        t.setText(text);
+        t.setTextColor(blue);
+        t.setTextSize(17);
+        t.setTypeface(null,Typeface.BOLD);
+        t.setPadding(0,20,0,8);
+        box.addView(t);
+    }
+
+    TextView addText(LinearLayout box) {
+        TextView t = new TextView(this);
+        t.setTextColor(Color.WHITE);
+        t.setTextSize(14);
+        t.setPadding(4,5,4,5);
+        box.addView(t);
+        return t;
+    }
+
+    void startVoice() {
+        Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE,"hi-IN");
+        i.putExtra(RecognizerIntent.EXTRA_PROMPT,
+                "SATYAM AI को command दें");
+
+        try {
+            startActivityForResult(i,10);
+        } catch(Exception e) {
+            status.setText("Voice recognition unavailable");
+        }
     }
 
     @Override
-    protected void onActivityResult(
-            int request, int result, Intent data) {
-        super.onActivityResult(request, result, data);
+    protected void onActivityResult(int request,int result,Intent data) {
+        super.onActivityResult(request,result,data);
 
-        if (request == 10 && result == RESULT_OK
-                && data != null) {
-            ArrayList<String> words =
-                    data.getStringArrayListExtra(
-                            RecognizerIntent.EXTRA_RESULTS);
+        if(request == 20 && result == RESULT_OK && data != null) {
+            Uri treeUri = data.getData();
+            if(treeUri != null) {
+                int flags = data.getFlags() &
+                        (Intent.FLAG_GRANT_READ_URI_PERMISSION |
+                         Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                try {
+                    getContentResolver().takePersistableUriPermission(
+                            treeUri, flags);
+                    prefs.edit().putString("pdf_folder", treeUri.toString()).apply();
+                    status.setText("PDF folder saved successfully");
+                } catch(Exception e) {
+                    status.setText("Folder permission save nahi hui");
+                }
+            }
+        }
 
-            if (words != null && !words.isEmpty()) {
+        if(request == 10 && result == RESULT_OK && data != null) {
+            ArrayList<String> words = data.getStringArrayListExtra(
+                    RecognizerIntent.EXTRA_RESULTS);
+            if(words != null && !words.isEmpty()) {
                 input.setText(words.get(0));
-                openApp(words.get(0));
+                executeCommand(words.get(0));
             }
         }
     }
@@ -112,117 +225,394 @@ public class MainActivity extends Activity {
         intent.addCategory(Intent.CATEGORY_LAUNCHER);
 
         List<ResolveInfo> found =
-                pm.queryIntentActivities(intent, 0);
+                pm.queryIntentActivities(intent,0);
 
-        Collections.sort(found, (a, b) ->
+        Collections.sort(found,(a,b) ->
                 a.loadLabel(pm).toString().compareToIgnoreCase(
                         b.loadLabel(pm).toString()));
 
-        for (ResolveInfo app : found) {
-            if (app.activityInfo.packageName.equals(
-                    getPackageName())) continue;
+        for(ResolveInfo app : found) {
+            if(app.activityInfo.packageName.equals(getPackageName()))
+                continue;
 
             apps.add(app);
 
-            Button item = new Button(this);
-            item.setText(app.loadLabel(pm).toString());
-            item.setAllCaps(false);
-
-            item.setOnClickListener(v ->
-                    launch(app));
-
+            Button item = makeButton(app.loadLabel(pm).toString());
+            item.setOnClickListener(v -> launch(app));
             appList.addView(item);
         }
 
-        status.setText("Available Apps: " + apps.size());
+        countView.setText("Available Apps: " + apps.size());
+        status.setText("App list updated");
     }
 
-    void openApp(String command) {
-        String query = command.toLowerCase(Locale.ROOT)
-                .trim();
+    String normalize(String s) {
+        return s.toLowerCase(Locale.ROOT)
+                .replaceAll("[^\\p{L}\\p{N}]","");
+    }
 
-        String[] remove = {
-                "खोल दो", "खोलो", "खोल", "चलाओ",
-                "चालू करो", "open", "launch", "start",
-                "khol do", "kholo", "khol", "chalao"
+    String englishAlias(String s) {
+        String[][] aliases = {
+            {"यूट्यूब","youtube"},
+            {"युट्यूब","youtube"},
+            {"व्हाट्सएप","whatsapp"},
+            {"व्हाट्सऐप","whatsapp"},
+            {"वाट्सएप","whatsapp"},
+            {"क्रोम","chrome"},
+            {"कैनवा","canva"},
+            {"कनवा","canva"},
+            {"कैमरा","camera"},
+            {"कैलकुलेटर","calculator"},
+            {"फेसबुक","facebook"},
+            {"इंस्टाग्राम","instagram"},
+            {"गूगल","google"},
+            {"जीमेल","gmail"},
+            {"मैप","maps"},
+            {"मैप्स","maps"},
+            {"प्ले स्टोर","playstore"},
+            {"प्लेस्टोर","playstore"},
+            {"सेटिंग","settings"},
+            {"सेटिंग्स","settings"},
+            {"कैमरा खोलो","camera"}
         };
 
-        for (String word : remove) {
-            query = query.replace(word, " ");
+        String result = s.toLowerCase(Locale.ROOT);
+        for(String[] pair : aliases)
+            result = result.replace(pair[0],pair[1]);
+
+        return result;
+    }
+
+    String cleanCommand(String command) {
+        String q = command.toLowerCase(Locale.ROOT);
+
+        String[] remove = {
+            "खोल दीजिए","खोल दो","खोलना","खोलो","खोल",
+            "चालू करो","चलाओ","ओपन करो","ओपन",
+            "open","please","launch","start",
+            "khol do","kholo","khol","chalao",
+            "please open","app kholo"
+        };
+
+        for(String word : remove)
+            q = q.replace(word," ");
+
+        return q.replaceAll("\\s+"," ").trim();
+    }
+
+    int distance(String a,String b) {
+        int[][] d = new int[a.length()+1][b.length()+1];
+
+        for(int i=0;i<=a.length();i++) d[i][0]=i;
+        for(int j=0;j<=b.length();j++) d[0][j]=j;
+
+        for(int i=1;i<=a.length();i++) {
+            for(int j=1;j<=b.length();j++) {
+                int cost = a.charAt(i-1)==b.charAt(j-1) ? 0 : 1;
+                d[i][j] = Math.min(
+                    Math.min(d[i-1][j]+1,d[i][j-1]+1),
+                    d[i-1][j-1]+cost);
+            }
+        }
+        return d[a.length()][b.length()];
+    }
+
+    double similarity(String a,String b) {
+        if(a.isEmpty() || b.isEmpty()) return 0;
+        return 1.0 - (double)distance(a,b) /
+                Math.max(a.length(),b.length());
+    }
+
+    void executeCommand(String command) {
+        if(command == null || command.trim().isEmpty()) {
+            status.setText("Command likhiye ya boliye");
+            return;
         }
 
-        query = query.replaceAll("\\s+", " ").trim();
+        addHistory(command);
 
-        if (query.isEmpty()) {
-            status.setText("App ka naam batayein");
+        String q = cleanCommand(command);
+        String alias = englishAlias(q);
+        String n = normalize(alias);
+
+        if(isPdfCommand(command)) {
+            searchPdf(command);
+            return;
+        }
+
+        if(n.contains("settings") || q.contains("सेटिंग")) {
+            openSettings();
+            return;
+        }
+
+        if(n.contains("refresh")) {
+            loadApps();
             return;
         }
 
         ResolveInfo best = null;
+        double bestScore = 0;
 
-        for (ResolveInfo app : apps) {
-            String label = app.loadLabel(pm).toString()
-                    .toLowerCase(Locale.ROOT);
+        for(ResolveInfo app : apps) {
+            String label = app.loadLabel(pm).toString();
+            String appName = normalize(englishAlias(label));
 
-            if (label.equals(query)) {
+            double score = similarity(n,appName);
+
+            if(n.equals(appName) || appName.contains(n)
+                    || n.contains(appName))
+                score = Math.max(score,0.90);
+
+            if(score > bestScore) {
+                bestScore = score;
                 best = app;
-                break;
             }
         }
 
-        if (best == null) {
-            for (ResolveInfo app : apps) {
-                String label = app.loadLabel(pm).toString()
-                        .toLowerCase(Locale.ROOT);
-
-                if (label.contains(query) ||
-                        query.contains(label)) {
-                    best = app;
-                    break;
-                }
-            }
-        }
-
-        if (best == null &&
-                (query.contains("gallery") ||
-                 query.contains("गैलरी"))) {
-            for (ResolveInfo app : apps) {
-                String label = app.loadLabel(pm).toString()
-                        .toLowerCase(Locale.ROOT);
-
-                if (label.contains("photos")) {
-                    best = app;
-                    break;
-                }
-            }
-        }
-
-        if (best == null) {
-            status.setText("App nahi mila: " + query);
+        if(best == null || bestScore < 0.55) {
+            status.setText("App nahi mila: " + command);
             return;
         }
 
         launch(best);
     }
 
-    void launch(ResolveInfo app) {
-        String packageName =
-                app.activityInfo.packageName;
 
-        Intent launchIntent =
-                pm.getLaunchIntentForPackage(packageName);
 
-        if (launchIntent != null) {
-            try {
-                startActivity(launchIntent);
-                status.setText("Opening: " +
-                        app.loadLabel(pm));
-            } catch (Exception e) {
-                status.setText("App open nahi hua");
-            }
-        } else {
-            status.setText("Launch unavailable");
+    void choosePdfFolder() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION |
+                Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        try {
+            startActivityForResult(intent, 20);
+            status.setText("Documents में SATYAM-PAPERS folder चुनें");
+        } catch(Exception e) {
+            status.setText("Folder picker unavailable");
         }
     }
-}
 
+    boolean isPdfCommand(String command) {
+        String q = command.toLowerCase(Locale.ROOT);
+        return q.contains("pdf") || q.contains("paper") ||
+                q.contains("पेपर") || q.contains("पीडीएफ") ||
+                q.contains("फाइल") || q.contains("file") ||
+                q.contains("document") || q.contains("दस्तावेज");
+    }
+
+    String pdfSearchTerms(String command) {
+        String q = englishAlias(command).toLowerCase(Locale.ROOT);
+        String[] remove = {
+            "aktu", "open", "please", "launch", "start",
+            "khol do", "kholo", "khol", "खोल दीजिए",
+            "खोल दो", "खोलना", "खोलो", "खोल",
+            "पेपर", "पीडीएफ", "फाइल", "दस्तावेज",
+            "paper", "pdf", "file", "document",
+            "डाउनलोड", "download", "मेरा", "मेरी"
+        };
+
+        for(String word : remove) q = q.replace(word, " ");
+
+        return q.replaceAll("[^\\p{L}\\p{N} ]", " ")
+                .replaceAll("\\s+", " ").trim();
+    }
+
+    void searchPdf(String command) {
+        String saved = prefs.getString("pdf_folder", "");
+
+        if(saved.isEmpty()) {
+            status.setText("पहले Choose AKTU PDF Folder दबाकर folder चुनें");
+            return;
+        }
+
+        try {
+            Uri treeUri = Uri.parse(saved);
+            DocumentFile root = DocumentFile.fromTreeUri(this, treeUri);
+
+            if(root == null || !root.canRead()) {
+                status.setText("PDF folder access unavailable. Folder फिर चुनें");
+                return;
+            }
+
+            String terms = pdfSearchTerms(command);
+
+            if(terms.isEmpty()) {
+                status.setText("जैसे बोलें: AKTU Math paper kholo");
+                return;
+            }
+
+            ArrayList<DocumentFile> matches = new ArrayList<>();
+            findPdfFiles(root, terms, matches, 0, new int[]{0});
+
+            if(matches.isEmpty()) {
+                status.setText("Matching PDF nahi mila: " + terms);
+                return;
+            }
+
+            DocumentFile file = matches.get(0);
+            Intent open = new Intent(Intent.ACTION_VIEW);
+            open.setDataAndType(file.getUri(), "application/pdf");
+            open.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(open);
+            status.setText("Opening PDF: " + file.getName());
+
+        } catch(Exception e) {
+            status.setText("PDF open nahi hua. PDF viewer check karein");
+        }
+    }
+
+    void findPdfFiles(DocumentFile folder, String terms,
+                      ArrayList<DocumentFile> matches,
+                      int depth, int[] scanned) {
+        if(depth > 8 || scanned[0] > 1500 || folder == null) return;
+
+        for(DocumentFile file : folder.listFiles()) {
+            if(++scanned[0] > 1500) return;
+
+            if(file.isDirectory()) {
+                findPdfFiles(file, terms, matches, depth + 1, scanned);
+            } else if(file.isFile()) {
+                String name = file.getName();
+                if(name == null || !name.toLowerCase(Locale.ROOT).endsWith(".pdf"))
+                    continue;
+
+                String normalizedName = normalize(englishAlias(name));
+                int score = 0;
+
+                for(String word : terms.split("\\s+")) {
+                    String token = normalize(englishAlias(word));
+                    if(token.length() >= 2 && normalizedName.contains(token))
+                        score++;
+                }
+
+                if(score > 0) matches.add(file);
+            }
+        }
+    }
+
+    void openSettings() {
+        try {
+            startActivity(new Intent(
+                    android.provider.Settings.ACTION_SETTINGS));
+            status.setText("Opening Phone Settings");
+        } catch(Exception e) {
+            status.setText("Settings unavailable");
+        }
+    }
+
+    void launch(ResolveInfo app) {
+        String name = app.loadLabel(pm).toString();
+        Intent intent = pm.getLaunchIntentForPackage(
+                app.activityInfo.packageName);
+
+        if(intent == null) {
+            status.setText("Launch unavailable: " + name);
+            return;
+        }
+
+        try {
+            addRecent(name);
+            status.setText("Opening: " + name);
+            startActivity(intent);
+        } catch(Exception e) {
+            status.setText("App open nahi hua: " + name);
+        }
+    }
+
+    void addRecent(String name) {
+        recent.remove(name);
+        recent.add(0,name);
+
+        while(recent.size()>8)
+            recent.remove(recent.size()-1);
+
+        saveData();
+        updateViews();
+    }
+
+    void addHistory(String command) {
+        history.remove(command);
+        history.add(0,command);
+
+        while(history.size()>20)
+            history.remove(history.size()-1);
+
+        saveData();
+        updateViews();
+    }
+
+    void updateViews() {
+        if(historyView != null) {
+            historyView.setText(history.isEmpty()
+                    ? "No command history"
+                    : android.text.TextUtils.join("\n",history));
+        }
+
+        if(recentList != null) {
+            recentList.removeAllViews();
+
+            if(recent.isEmpty()) {
+                TextView empty = new TextView(this);
+                empty.setText("No recent apps");
+                empty.setTextColor(Color.LTGRAY);
+                recentList.addView(empty);
+            } else {
+                for(String name : recent) {
+                    Button b = makeButton(name);
+                    b.setOnClickListener(v -> executeCommand(name));
+                    recentList.addView(b);
+                }
+            }
+        }
+    }
+
+    void saveData() {
+        prefs.edit()
+            .putString("recent",
+                android.text.TextUtils.join("|||",recent))
+            .putString("history",
+                android.text.TextUtils.join("|||",history))
+            .apply();
+    }
+
+    void loadSavedData() {
+        String r = prefs.getString("recent","");
+        String h = prefs.getString("history","");
+
+        if(!r.isEmpty())
+            recent.addAll(Arrays.asList(r.split("\\Q|||\\E")));
+
+        if(!h.isEmpty())
+            history.addAll(Arrays.asList(h.split("\\Q|||\\E")));
+    }
+
+    void requestAssistantRole() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            Toast.makeText(this, "Default Assistant role needs Android 10 or newer",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        android.app.role.RoleManager roles =
+                getSystemService(android.app.role.RoleManager.class);
+
+        if (roles == null ||
+                !roles.isRoleAvailable(android.app.role.RoleManager.ROLE_ASSISTANT)) {
+            Toast.makeText(this, "Assistant role is not available on this phone",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        if (roles.isRoleHeld(android.app.role.RoleManager.ROLE_ASSISTANT)) {
+            Toast.makeText(this, "SATYAM AI is already the Default Assistant",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        startActivityForResult(
+                roles.createRequestRoleIntent(
+                        android.app.role.RoleManager.ROLE_ASSISTANT),
+                701
+        );
+    }
+
+}
