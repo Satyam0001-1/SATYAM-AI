@@ -14,6 +14,8 @@ import android.text.*;
 import android.net.Uri;
 import android.database.Cursor;
 import android.provider.MediaStore;
+import android.provider.ContactsContract;
+import android.Manifest;
 import androidx.documentfile.provider.DocumentFile;
 import java.util.*;
 
@@ -27,6 +29,7 @@ public class MainActivity extends Activity {
     ArrayList<String> history = new ArrayList<>();
     PackageManager pm;
     SharedPreferences prefs;
+    String pendingWhatsAppCommand = "";
 
     int bg = Color.rgb(12,18,32);
     int panel = Color.rgb(28,39,58);
@@ -358,6 +361,18 @@ public class MainActivity extends Activity {
 
         addHistory(command);
 
+        String lowerCommand = command.toLowerCase(Locale.ROOT);
+        if ((lowerCommand.contains("whatsapp") ||
+             lowerCommand.contains("व्हाट्सएप") ||
+             lowerCommand.contains("व्हाट्सऐप")) &&
+            (lowerCommand.contains("को") || lowerCommand.contains(" ko ")) &&
+            (lowerCommand.contains("लिखो") || lowerCommand.contains("likho") ||
+             lowerCommand.contains("भेजो") || lowerCommand.contains("bhejo") ||
+             lowerCommand.contains("message"))) {
+            handleWhatsAppCommand(command);
+            return;
+        }
+
         String q = cleanCommand(command);
         String alias = englishAlias(q);
         String n = normalize(alias);
@@ -410,6 +425,116 @@ public class MainActivity extends Activity {
     }
 
 
+
+
+    void handleWhatsAppCommand(String command) {
+        if (Build.VERSION.SDK_INT >= 23 &&
+            checkSelfPermission(Manifest.permission.READ_CONTACTS)
+                != PackageManager.PERMISSION_GRANTED) {
+            pendingWhatsAppCommand = command;
+            requestPermissions(
+                new String[]{Manifest.permission.READ_CONTACTS}, 30);
+            status.setText("Contacts permission allow karein");
+            return;
+        }
+
+        String q = command.toLowerCase(Locale.ROOT);
+        q = q.replace("व्हाट्सएप", "whatsapp")
+             .replace("व्हाट्सऐप", "whatsapp");
+
+        java.util.regex.Matcher matcher =
+            java.util.regex.Pattern.compile(
+                "whatsapp\\s*(?:में|me)?\\s*(.+?)\\s*(?:को|ko)\\s*(.+?)\\s*(?:लिखो|likho|भेजो|bhejo|send|message)"
+            ).matcher(q);
+
+        if (!matcher.find()) {
+            status.setText("उदाहरण: WhatsApp में Rahul को Hi लिखो");
+            return;
+        }
+
+        String contactName = matcher.group(1).trim();
+        String message = matcher.group(2).trim();
+
+        if (message.isEmpty()) message = "Hi";
+
+        String wanted = normalize(contactName);
+        String phoneNumber = null;
+
+        try (Cursor c = getContentResolver().query(
+            ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+            new String[]{
+                ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                ContactsContract.CommonDataKinds.Phone.NUMBER
+            },
+            null, null, null)) {
+
+            if (c != null) {
+                while (c.moveToNext()) {
+                    String name = c.getString(0);
+                    String number = c.getString(1);
+
+                    if (name != null && number != null) {
+                        String actual = normalize(name);
+                        if (actual.equals(wanted) ||
+                            actual.contains(wanted) ||
+                            wanted.contains(actual)) {
+                            phoneNumber = number;
+                            break;
+                        }
+                    }
+                }
+            }
+        } catch (Exception e) {
+            status.setText("Contact search failed");
+            return;
+        }
+
+        if (phoneNumber == null) {
+            status.setText("Contact nahi mila: " + contactName);
+            return;
+        }
+
+        String digits = phoneNumber.replaceAll("\\D", "");
+        if (digits.length() == 10) digits = "91" + digits;
+
+        try {
+            Uri uri = Uri.parse("https://wa.me/" + digits +
+                "?text=" + Uri.encode(message));
+
+            Intent intent = new Intent(Intent.ACTION_VIEW, uri);
+            intent.setPackage("com.whatsapp");
+            startActivity(intent);
+            status.setText("WhatsApp draft ready. Send दबाने से पहले जाँचें।");
+        } catch (Exception e) {
+            try {
+                Intent fallback = new Intent(
+                    Intent.ACTION_VIEW,
+                    Uri.parse("https://wa.me/" + digits +
+                        "?text=" + Uri.encode(message)));
+                startActivity(fallback);
+            } catch (Exception ex) {
+                status.setText("WhatsApp open nahi hua");
+            }
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(
+        int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(
+            requestCode, permissions, grantResults);
+
+        if (requestCode == 30) {
+            if (grantResults.length > 0 &&
+                grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                String command = pendingWhatsAppCommand;
+                pendingWhatsAppCommand = "";
+                executeCommand(command);
+            } else {
+                status.setText("Contacts permission required");
+            }
+        }
+    }
 
     void requestAllFilesAccess() {
         if (Build.VERSION.SDK_INT >= 30) {
