@@ -3,6 +3,7 @@ package com.satyam.ai;
 import android.app.*;
 import android.os.*;
 import android.content.*;
+import android.content.ContentUris;
 import android.content.pm.*;
 import android.speech.RecognizerIntent;
 import android.graphics.Color;
@@ -11,6 +12,8 @@ import android.view.*;
 import android.widget.*;
 import android.text.*;
 import android.net.Uri;
+import android.database.Cursor;
+import android.provider.MediaStore;
 import androidx.documentfile.provider.DocumentFile;
 import java.util.*;
 
@@ -94,6 +97,9 @@ public class MainActivity extends Activity {
         Button pdfFolder = makeButton("Choose AKTU PDF Folder");
         page.addView(pdfFolder);
 
+        Button allFiles = makeButton("Enable All Files Access");
+        page.addView(allFiles);
+
         Button refresh = makeButton("Refresh App List");
         page.addView(refresh);
 
@@ -137,6 +143,7 @@ public class MainActivity extends Activity {
         settings.setOnClickListener(v -> openSettings());
         assistant.setOnClickListener(v -> requestAssistantRole());
         pdfFolder.setOnClickListener(v -> choosePdfFolder());
+        allFiles.setOnClickListener(v -> requestAllFilesAccess());
 
         input.setOnEditorActionListener((v,action,event) -> {
             executeCommand(input.getText().toString());
@@ -355,8 +362,13 @@ public class MainActivity extends Activity {
         String alias = englishAlias(q);
         String n = normalize(alias);
 
-        if(isPdfCommand(command)) {
-            searchPdf(command);
+        if(isFileCommand(command)) {
+            if (Build.VERSION.SDK_INT >= 30 &&
+                    !Environment.isExternalStorageManager()) {
+                status.setText("पहले Enable All Files Access दबाकर अनुमति दें");
+                return;
+            }
+            searchDeviceFiles(command);
             return;
         }
 
@@ -398,6 +410,124 @@ public class MainActivity extends Activity {
     }
 
 
+
+    void requestAllFilesAccess() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            if (Environment.isExternalStorageManager()) {
+                status.setText("All Files Access already enabled");
+                return;
+            }
+
+            try {
+                Intent intent = new Intent(
+                    android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                    Uri.parse("package:" + getPackageName())
+                );
+                startActivity(intent);
+            } catch (Exception e) {
+                status.setText("Permission settings unavailable");
+            }
+        } else {
+            status.setText("Storage access is managed by Android");
+        }
+    }
+
+
+    boolean isFileCommand(String command) {
+        String q = command.toLowerCase(Locale.ROOT);
+        return isPdfCommand(command) ||
+                q.contains("doc") || q.contains("word") ||
+                q.contains("text") || q.contains("txt") ||
+                q.contains("दस्तावेज") || q.contains("फाइल");
+    }
+
+    void searchDeviceFiles(String command) {
+        String terms = pdfSearchTerms(command);
+        String[] extensions = {".pdf", ".doc", ".docx", ".txt"};
+
+        if (terms.isEmpty()) {
+            status.setText("फाइल का नाम बोलें, जैसे Math PDF खोलो");
+            return;
+        }
+
+        Uri collection = MediaStore.Files.getContentUri("external");
+        String[] projection = {
+            MediaStore.Files.FileColumns._ID,
+            MediaStore.Files.FileColumns.DISPLAY_NAME,
+            MediaStore.Files.FileColumns.MIME_TYPE
+        };
+
+        ArrayList<String> tokens = new ArrayList<>();
+        for (String word : terms.split("\\s+")) {
+            String token = normalize(englishAlias(word));
+            if (token.length() >= 2) tokens.add(token);
+        }
+
+        try (Cursor cursor = getContentResolver().query(
+                collection, projection, null, null,
+                MediaStore.Files.FileColumns.DISPLAY_NAME + " COLLATE NOCASE ASC")) {
+
+            if (cursor == null) {
+                status.setText("File search unavailable");
+                return;
+            }
+
+            Uri foundUri = null;
+            String foundName = null;
+            int scanned = 0;
+
+            while (cursor.moveToNext() && scanned < 10000) {
+                scanned++;
+
+                String name = cursor.getString(1);
+                if (name == null) continue;
+
+                String lower = name.toLowerCase(Locale.ROOT);
+                boolean supported = false;
+                for (String ext : extensions) {
+                    if (lower.endsWith(ext)) {
+                        supported = true;
+                        break;
+                    }
+                }
+                if (!supported) continue;
+
+                String normalized = normalize(englishAlias(name));
+                boolean matches = true;
+
+                for (String token : tokens) {
+                    if (!normalized.contains(token)) {
+                        matches = false;
+                        break;
+                    }
+                }
+
+                if (matches) {
+                    long id = cursor.getLong(0);
+                    foundUri = ContentUris.withAppendedId(collection, id);
+                    foundName = name;
+                    break;
+                }
+            }
+
+            if (foundUri == null) {
+                status.setText("Matching file nahi mili: " + terms);
+                return;
+            }
+
+            String mime = getContentResolver().getType(foundUri);
+            if (mime == null) mime = "*/*";
+
+            Intent open = new Intent(Intent.ACTION_VIEW);
+            open.setDataAndType(foundUri, mime);
+            open.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(open);
+            status.setText("Opening: " + foundName);
+
+        } catch (Exception e) {
+            status.setText("File open nahi hui. Compatible viewer check karein");
+        }
+    }
 
     void choosePdfFolder() {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
