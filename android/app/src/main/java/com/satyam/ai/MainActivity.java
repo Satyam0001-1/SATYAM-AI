@@ -22,7 +22,7 @@ import java.util.*;
 public class MainActivity extends Activity {
 
     EditText input;
-    TextView status, recentView, historyView, countView;
+    TextView status, recentView, historyView, countView, accessibilityStatus;
     LinearLayout appList, recentList;
     ArrayList<ResolveInfo> apps = new ArrayList<>();
     ArrayList<String> recent = new ArrayList<>();
@@ -30,6 +30,7 @@ public class MainActivity extends Activity {
     PackageManager pm;
     SharedPreferences prefs;
     String pendingWhatsAppCommand = "";
+    String pendingCallCommand = "";
 
     int bg = Color.rgb(12,18,32);
     int panel = Color.rgb(28,39,58);
@@ -48,6 +49,43 @@ public class MainActivity extends Activity {
         if (Intent.ACTION_ASSIST.equals(getIntent().getAction())) {
             new Handler().postDelayed(() -> startVoice(), 700);
         }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        updateAccessibilityStatus();
+    }
+
+    void updateAccessibilityStatus() {
+        if (accessibilityStatus == null) return;
+
+        android.view.accessibility.AccessibilityManager manager =
+            (android.view.accessibility.AccessibilityManager)
+            getSystemService(ACCESSIBILITY_SERVICE);
+
+        boolean enabled = false;
+
+        if (manager != null) {
+            for (android.accessibilityservice.AccessibilityServiceInfo info :
+                    manager.getEnabledAccessibilityServiceList(
+                        android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_ALL_MASK)) {
+
+                if (info.getResolveInfo() != null &&
+                    info.getResolveInfo().serviceInfo != null &&
+                    getPackageName().equals(
+                        info.getResolveInfo().serviceInfo.packageName) &&
+                    SatyamAccessibilityService.class.getName().equals(
+                        info.getResolveInfo().serviceInfo.name)) {
+                    enabled = true;
+                    break;
+                }
+            }
+        }
+
+        accessibilityStatus.setText(
+            enabled ? "Accessibility: Enabled" : "Accessibility: Disabled"
+        );
     }
 
     void buildDashboard() {
@@ -96,12 +134,19 @@ public class MainActivity extends Activity {
 
         Button assistant = makeButton("Set SATYAM as Default Assistant");
         page.addView(assistant);
-
         Button pdfFolder = makeButton("Choose AKTU PDF Folder");
         page.addView(pdfFolder);
 
         Button allFiles = makeButton("Enable All Files Access");
         page.addView(allFiles);
+
+        Button accessibility = makeButton("Enable Accessibility Navigation");
+        page.addView(accessibility);
+
+        accessibilityStatus = new TextView(this);
+        accessibilityStatus.setTextColor(Color.WHITE);
+        accessibilityStatus.setTextSize(13);
+        page.addView(accessibilityStatus);
 
         Button refresh = makeButton("Refresh App List");
         page.addView(refresh);
@@ -147,6 +192,14 @@ public class MainActivity extends Activity {
         assistant.setOnClickListener(v -> requestAssistantRole());
         pdfFolder.setOnClickListener(v -> choosePdfFolder());
         allFiles.setOnClickListener(v -> requestAllFilesAccess());
+        accessibility.setOnClickListener(v -> {
+            try {
+                startActivity(new Intent(
+                    android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));
+            } catch (Exception e) {
+                status.setText("Accessibility Settings open nahi hui");
+            }
+        });
 
         input.setOnEditorActionListener((v,action,event) -> {
             executeCommand(input.getText().toString());
@@ -186,6 +239,14 @@ public class MainActivity extends Activity {
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                 RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE,"hi-IN");
+        if (Build.VERSION.SDK_INT >= 34) {
+            i.putStringArrayListExtra(
+                    RecognizerIntent.EXTRA_LANGUAGE_DETECTION_ALLOWED_LANGUAGES,
+                    new ArrayList<>(Arrays.asList("hi-IN", "en-IN")));
+            i.putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_DETECTION, true);
+            i.putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_SWITCH,
+                    RecognizerIntent.LANGUAGE_SWITCH_BALANCED);
+        }
         i.putExtra(RecognizerIntent.EXTRA_PROMPT,
                 "SATYAM AI को command दें");
 
@@ -221,8 +282,16 @@ public class MainActivity extends Activity {
             ArrayList<String> words = data.getStringArrayListExtra(
                     RecognizerIntent.EXTRA_RESULTS);
             if(words != null && !words.isEmpty()) {
-                input.setText(words.get(0));
-                executeCommand(words.get(0));
+                String spoken = words.get(0);
+                input.setText(spoken);
+
+                new AlertDialog.Builder(this)
+                    .setTitle("SATYAM AI ne ye suna:")
+                    .setMessage(spoken)
+                    .setPositiveButton("Continue", (dialog, which) ->
+                        executeCommand(spoken))
+                    .setNegativeButton("Cancel", null)
+                    .show();
             }
         }
     }
@@ -261,73 +330,118 @@ public class MainActivity extends Activity {
                 .replaceAll("[^\\p{L}\\p{N}]","");
     }
 
+    String canonicalContactName(String name) {
+        String n = normalize(name);
+
+        String[] birendraVariants = {
+            "बिरेंद्र", "बिरेन्द्र", "वीरेंद्र", "विरेंद्र",
+            "बिरेन", "बिरेन्द्र", "बिरेंदर",
+            "birender", "virendra", "veerendra",
+            "birendra", "birindar"
+        };
+
+        for (String variant : birendraVariants) {
+            if (n.equals(normalize(variant))) {
+                return "birendra";
+            }
+        }
+
+        return n;
+    }
+
     String englishAlias(String s) {
         String[][] aliases = {
+            {"प्ले स्टोर","playstore"},
+            {"प्लेस्टोर","playstore"},
+            {"डेटा स्ट्रक्चर","data structure"},
+            {"डाटा स्ट्रक्चर","data structure"},
+            {"प्रश्न पत्र","question paper"},
+            {"पिछले साल","previous year"},
+            {"ए के टी यू","aktu"},
+            {"डी एस टी एल","dstl"},
+            {"सी ओ ए","coa"},
+            {"यू एच वी","uhv"},
+            {"लिनियर अलजेब्रा","linear algebra"},
+            {"लीनियर अलजेब्रा","linear algebra"},
             {"यूट्यूब","youtube"},
             {"युट्यूब","youtube"},
             {"व्हाट्सएप","whatsapp"},
             {"व्हाट्सऐप","whatsapp"},
             {"वाट्सएप","whatsapp"},
+            {"व्हाट्स अप","whatsapp"},
+            {"इंस्टाग्राम","instagram"},
+            {"फेसबुक","facebook"},
             {"क्रोम","chrome"},
             {"कैनवा","canva"},
             {"कनवा","canva"},
             {"कैमरा","camera"},
             {"कैलकुलेटर","calculator"},
-            {"फेसबुक","facebook"},
-            {"इंस्टाग्राम","instagram"},
             {"गूगल","google"},
             {"जीमेल","gmail"},
-            {"मैप","maps"},
             {"मैप्स","maps"},
-            {"प्ले स्टोर","playstore"},
-            {"प्लेस्टोर","playstore"},
-            {"सेटिंग","settings"},
+            {"मैप","maps"},
             {"सेटिंग्स","settings"},
-            {"कैमरा खोलो","camera"},
+            {"सेटिंग","settings"},
             {"एक्टू","aktu"},
-            {"ए के टी यू","aktu"},
             {"मैथ","math"},
             {"गणित","math"},
             {"कंप्यूटर","computer"},
             {"कम्प्यूटर","computer"},
             {"डीएसटीएल","dstl"},
-            {"डी एस टी एल","dstl"},
             {"डीएस","ds"},
-            {"डेटा स्ट्रक्चर","data structure"},
-            {"डाटा स्ट्रक्चर","data structure"},
             {"सीओए","coa"},
-            {"सी ओ ए","coa"},
             {"यूएचवी","uhv"},
-            {"यू एच वी","uhv"},
-            {"लिनियर अलजेब्रा","linear algebra"},
-            {"लीनियर अलजेब्रा","linear algebra"},
-            {"पिछले साल","previous year"},
-            {"पुराना","previous"},
-            {"प्रश्न पत्र","question paper"}
+            {"बजाओ","play"},
+            {"चलाओ","play"},
+            {"गाना","song"},
+            {"गाने","songs"},
+            {"संगीत","music"},
+            {"खोल दीजिए","open"},
+            {"खोल दो","open"},
+            {"खोलना","open"},
+            {"खोलो","open"},
+            {"खोल","open"},
+            {"चालू करो","open"},
+            {"ओपन करो","open"},
+            {"ओपन","open"},
+            {"भेजो","send"},
+            {"भेजिए","send"},
+            {"भेज","send"},
+            {"लिखो","write"},
+            {"लिखिए","write"},
+            {"लिख","write"},
+            {"कॉल","call"},
+            {"फोन","call"},
+            {"को","ko"},
+            {"और","and"},
+            {"मुझे",""},
+            {"जरा",""},
+            {"प्लीज","please"}
         };
 
         String result = s.toLowerCase(Locale.ROOT);
-        for(String[] pair : aliases)
-            result = result.replace(pair[0],pair[1]);
-
-        return result;
+        for (String[] pair : aliases) {
+            result = result.replace(pair[0], pair[1]);
+        }
+        return result.replaceAll("\\s+", " ").trim();
     }
 
     String cleanCommand(String command) {
-        String q = command.toLowerCase(Locale.ROOT);
+        String q = englishAlias(command);
 
         String[] remove = {
-            "खोल दीजिए","खोल दो","खोलना","खोलो","खोल",
-            "चालू करो","चलाओ","ओपन करो","ओपन",
-            "open","please","launch","start",
-            "khol do","kholo","khol","chalao",
-            "please open","app kholo"
+            "please open", "please", "open app",
+            "app kholo", "app open", "launch",
+            "start", "khol do", "kholo", "khol",
+            "open", "कर दीजिए", "कर दो", "करना",
+            "करो", "कर", "जाओ", "जाइए"
         };
 
-        for(String word : remove)
-            q = q.replace(word," ");
+        for (String word : remove) {
+            q = q.replace(word, " ");
+        }
 
-        return q.replaceAll("\\s+"," ").trim();
+        return q.replaceAll("\\s+", " ").trim();
     }
 
     int distance(String a,String b) {
@@ -353,6 +467,174 @@ public class MainActivity extends Activity {
                 Math.max(a.length(),b.length());
     }
 
+
+    void handleCallCommand(String command) {
+        if (Build.VERSION.SDK_INT >= 23 &&
+            checkSelfPermission(Manifest.permission.READ_CONTACTS)
+                != PackageManager.PERMISSION_GRANTED) {
+            pendingCallCommand = command;
+            requestPermissions(
+                new String[]{Manifest.permission.READ_CONTACTS}, 30);
+            status.setText("Contacts permission allow karein");
+            return;
+        }
+
+        String q = command.toLowerCase(Locale.ROOT)
+            .replace("कॉल", "call")
+            .replace("फोन", "phone")
+            .replace("करो", "karo")
+            .replace("लगाओ", "lagao")
+            .replaceAll("\\s+", " ").trim();
+
+        q = q.replaceFirst("(?i)^please\\s+", "");
+        q = q.replaceFirst("(?i)^(?:call|phone)\\s+", "");
+        q = q.replaceFirst(
+            "(?i)\\s+(?:ko\\s*)?(?:call|phone)\\s*(?:karo|kar|lagao|lagana)?$", "");
+        q = q.replaceFirst("(?i)\\s+ko$", "").trim();
+
+        if (q.isEmpty()) {
+            status.setText("Kiska call karna hai? Naam boliye");
+            return;
+        }
+
+        String wanted = canonicalContactName(q);
+        java.util.LinkedHashMap<String, String> matches =
+            new java.util.LinkedHashMap<>();
+
+        try (Cursor c = getContentResolver().query(
+            ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+            new String[]{
+                ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                ContactsContract.CommonDataKinds.Phone.NUMBER
+            }, null, null,
+            ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " ASC")) {
+
+            if (c != null) {
+                while (c.moveToNext()) {
+                    String name = c.getString(0);
+                    String number = c.getString(1);
+
+                    if (name == null || number == null) continue;
+
+                    String candidate = canonicalContactName(name);
+                    double score = similarity(candidate, wanted);
+
+                    if (candidate.equals(wanted) ||
+                        (wanted.length() >= 4 &&
+                         candidate.startsWith(wanted))) {
+                        String digits = number.replaceAll("\\D", "");
+                        if (!digits.isEmpty()) matches.put(digits, name);
+                    }
+                }
+            }
+        } catch (Exception e) {
+            status.setText("Contact search failed");
+            return;
+        }
+
+        if (matches.isEmpty()) {
+            status.setText("Contact nahi mila: " + q);
+            return;
+        }
+
+        String[] numbers = matches.keySet().toArray(new String[0]);
+        String[] names = matches.values().toArray(new String[0]);
+
+        if (numbers.length == 1) {
+            confirmDial(names[0], numbers[0]);
+        } else {
+            new AlertDialog.Builder(this)
+                .setTitle("Kaunsa contact?")
+                .setItems(names, (dialog, which) ->
+                    confirmDial(names[which], numbers[which]))
+                .setNegativeButton("Cancel", null)
+                .show();
+        }
+    }
+
+    void confirmDial(String name, String number) {
+        new AlertDialog.Builder(this)
+            .setTitle("Call confirm karein")
+            .setMessage(name + "\\n" + number)
+            .setPositiveButton("Open Dialer", (dialog, which) -> {
+                try {
+                    Intent dial = new Intent(
+                        Intent.ACTION_DIAL,
+                        Uri.fromParts("tel", number, null));
+                    startActivity(dial);
+                } catch (Exception e) {
+                    status.setText("Dialer open nahi hua");
+                }
+            })
+            .setNegativeButton("Cancel", null)
+            .show();
+    }
+
+
+    void handleMusicCommand(String command) {
+        String query = command
+            .replace("गाने", " ")
+            .replace("गाना", " ")
+            .replace("संगीत", " ")
+            .replaceAll("(?i)\\b(play|music|song|songs|gana|gane|chalao|chala|bajao|baja|search|karo|please|open|kholo)\\b", " ")
+            .replaceAll("\\s+", " ").trim();
+
+        if (query.isEmpty()) {
+            String[] musicApps = {
+                "YouTube Music", "Spotify", "JioSaavn", "Gaana",
+                "Amazon Music", "YouTube"
+            };
+
+            for (String target : musicApps) {
+                for (ResolveInfo app : apps) {
+                    String label = app.loadLabel(pm).toString();
+                    if (normalize(label).contains(normalize(target))) {
+                        launch(app);
+                        return;
+                    }
+                }
+            }
+
+            query = "popular music";
+        }
+
+        try {
+            Uri uri = Uri.parse(
+                "https://www.youtube.com/results?search_query=" +
+                Uri.encode(query));
+
+            Intent intent = new Intent(Intent.ACTION_VIEW, uri);
+            startActivity(intent);
+            status.setText("Music search: " + query);
+        } catch (Exception e) {
+            status.setText("Music search open nahi hui");
+        }
+    }
+
+
+    void handleInstagramCommand(String command) {
+        for (ResolveInfo app : apps) {
+            String packageName = app.activityInfo.packageName;
+            String label = app.loadLabel(pm).toString();
+
+            if (packageName.equals("com.instagram.android") ||
+                normalize(label).contains("instagram")) {
+                launch(app);
+                status.setText("Instagram opened. Profile aur message verify karein.");
+                return;
+            }
+        }
+
+        try {
+            startActivity(new Intent(
+                Intent.ACTION_VIEW,
+                Uri.parse("https://www.instagram.com/")));
+            status.setText("Instagram website opened");
+        } catch (Exception e) {
+            status.setText("Instagram open nahi hua");
+        }
+    }
+
     void executeCommand(String command) {
         if(command == null || command.trim().isEmpty()) {
             status.setText("Command likhiye ya boliye");
@@ -361,15 +643,55 @@ public class MainActivity extends Activity {
 
         addHistory(command);
 
-        String lowerCommand = command.toLowerCase(Locale.ROOT);
-        if ((lowerCommand.contains("whatsapp") ||
-             lowerCommand.contains("व्हाट्सएप") ||
-             lowerCommand.contains("व्हाट्सऐप")) &&
-            (lowerCommand.contains(" को ") || lowerCommand.contains(" ko ")) &&
-            (lowerCommand.contains("लिख") || lowerCommand.contains("likh") ||
-             lowerCommand.contains("भेज") || lowerCommand.contains("bhej") ||
-             lowerCommand.contains("message") || lowerCommand.contains("मैसेज"))) {
+        String lowerCommand = command.toLowerCase(Locale.ROOT)
+                .replace("व्हाट्सएप", "whatsapp")
+                .replace("व्हाट्सऐप", "whatsapp")
+                .replace("व्हाट्स अप", "whatsapp")
+                .replace("whats app", "whatsapp");
+
+        boolean hasWhatsApp = lowerCommand.contains("whatsapp");
+        boolean hasRecipient = lowerCommand.matches("(?s).*\\bko\\b.*")
+                || lowerCommand.contains(" को ");
+        boolean hasMessageAction =
+                lowerCommand.contains("लिख")
+                || lowerCommand.contains("likh")
+                || lowerCommand.contains("भेज")
+                || lowerCommand.contains("bhej")
+                || lowerCommand.contains("message")
+                || lowerCommand.contains("मैसेज")
+                || lowerCommand.contains("hello")
+                || lowerCommand.contains("hlo");
+
+        if (hasWhatsApp && hasRecipient && hasMessageAction) {
             handleWhatsAppCommand(command);
+            return;
+        }
+
+        boolean hasCall = lowerCommand.contains("call")
+                || lowerCommand.contains("कॉल")
+                || lowerCommand.contains("फोन");
+
+        if (hasCall) {
+            handleCallCommand(command);
+            return;
+        }
+
+        boolean hasMusic = lowerCommand.contains("music")
+                || lowerCommand.contains("song")
+                || lowerCommand.contains("गाना")
+                || lowerCommand.contains("गाने")
+                || lowerCommand.contains("संगीत")
+                || lowerCommand.contains("gana")
+                || lowerCommand.contains("gane");
+
+        if (hasMusic) {
+            handleMusicCommand(command);
+            return;
+        }
+
+        if (lowerCommand.contains("instagram") ||
+            lowerCommand.contains("इंस्टाग्राम")) {
+            handleInstagramCommand(command);
             return;
         }
 
@@ -466,7 +788,7 @@ public class MainActivity extends Activity {
             return;
         }
 
-        String wanted = normalize(contactName);
+        String wanted = canonicalContactName(contactName);
         if (wanted.isEmpty()) {
             status.setText("Contact name samajh nahi aaya");
             return;
@@ -488,11 +810,18 @@ public class MainActivity extends Activity {
                     String name = c.getString(0);
                     String number = c.getString(1);
 
-                    if (name != null && number != null &&
-                        normalize(name).equals(wanted)) {
-                        String digits = number.replaceAll("\\D", "");
-                        if (digits.length() == 10) digits = "91" + digits;
-                        if (!digits.isEmpty()) matches.put(digits, name);
+                    if (name != null && number != null) {
+                        String candidate = canonicalContactName(name);
+                        double score = similarity(candidate, wanted);
+
+                        boolean exact = candidate.equals(wanted);
+                        boolean prefix = wanted.length() >= 4 &&
+                                candidate.startsWith(wanted);
+                        if (exact || prefix) {
+                            String digits = number.replaceAll("\\D", "");
+                            if (digits.length() == 10) digits = "91" + digits;
+                            if (!digits.isEmpty()) matches.put(digits, name);
+                        }
                     }
                 }
             }
@@ -509,13 +838,8 @@ public class MainActivity extends Activity {
         String[] numbers = matches.keySet().toArray(new String[0]);
         String[] names = matches.values().toArray(new String[0]);
 
-        if (numbers.length == 1) {
-            openWhatsAppDraft(numbers[0], message);
-            return;
-        }
-
         new AlertDialog.Builder(this)
-            .setTitle("Kaunsa " + contactName + "?")
+            .setTitle("Contact confirm karein")
             .setItems(names, (dialog, which) ->
                 openWhatsAppDraft(numbers[which], message))
             .setNegativeButton("Cancel", null)
@@ -555,8 +879,17 @@ public class MainActivity extends Activity {
                 grantResults[0] == PackageManager.PERMISSION_GRANTED) {
                 String command = pendingWhatsAppCommand;
                 pendingWhatsAppCommand = "";
-                executeCommand(command);
+                String callCommand = pendingCallCommand;
+                pendingCallCommand = "";
+
+                if (command != null && !command.isEmpty()) {
+                    executeCommand(command);
+                } else if (callCommand != null && !callCommand.isEmpty()) {
+                    executeCommand(callCommand);
+                }
             } else {
+                pendingWhatsAppCommand = "";
+                pendingCallCommand = "";
                 status.setText("Contacts permission required");
             }
         }
