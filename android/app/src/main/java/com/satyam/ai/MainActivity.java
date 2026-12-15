@@ -811,11 +811,12 @@ public class MainActivity extends Activity {
 
         String[] numbers = matches.keySet().toArray(new String[0]);
         String[] names = matches.values().toArray(new String[0]);
+        final String whatsappMessage = message;
 
         new AlertDialog.Builder(this)
             .setTitle("Contact confirm karein")
             .setItems(names, (dialog, which) ->
-                openWhatsAppDraft(numbers[which], message))
+                openWhatsAppDraft(numbers[which], whatsappMessage))
             .setNegativeButton("Cancel", null)
             .show();
     }
