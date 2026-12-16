@@ -301,24 +301,101 @@ public class MainActivity extends Activity {
                 .replaceAll("[^\\p{L}\\p{N}]","");
     }
 
+    String transliterateHindi(String s) {
+        StringBuilder out = new StringBuilder();
+
+        String[][] consonants = {
+            {"क","k"},{"ख","kh"},{"ग","g"},{"घ","gh"},{"ङ","ng"},
+            {"च","ch"},{"छ","chh"},{"ज","j"},{"झ","jh"},{"ञ","ny"},
+            {"ट","t"},{"ठ","th"},{"ड","d"},{"ढ","dh"},{"ण","n"},
+            {"त","t"},{"थ","th"},{"द","d"},{"ध","dh"},{"न","n"},
+            {"प","p"},{"फ","ph"},{"ब","b"},{"भ","bh"},{"म","m"},
+            {"य","y"},{"र","r"},{"ल","l"},{"व","v"},
+            {"श","sh"},{"ष","sh"},{"स","s"},{"ह","h"}
+        };
+
+        String[][] vowels = {
+            {"अ","a"},{"आ","aa"},{"इ","i"},{"ई","ii"},
+            {"उ","u"},{"ऊ","uu"},{"ऋ","ri"},{"ए","e"},
+            {"ऐ","ai"},{"ओ","o"},{"औ","au"}
+        };
+
+        String[][] matras = {
+            {"ा","aa"},{"ि","i"},{"ी","ii"},{"ु","u"},
+            {"ू","uu"},{"ृ","ri"},{"े","e"},{"ै","ai"},
+            {"ो","o"},{"ौ","au"}
+        };
+
+        for (int i = 0; i < s.length(); i++) {
+            String ch = String.valueOf(s.charAt(i));
+            String mapped = null;
+
+            if (Character.isWhitespace(s.charAt(i))) {
+                if (out.length() > 0 && out.charAt(out.length()-1) == 'a')
+                    out.deleteCharAt(out.length()-1);
+                continue;
+            }
+
+            for (String[] pair : consonants)
+                if (pair[0].equals(ch)) { mapped = pair[1] + "a"; break; }
+
+            if (mapped == null) {
+                for (String[] pair : vowels)
+                    if (pair[0].equals(ch)) { mapped = pair[1]; break; }
+            }
+
+            if (mapped == null) {
+                for (String[] pair : matras)
+                    if (pair[0].equals(ch)) {
+                        if (out.length() > 0 && out.charAt(out.length()-1) == 'a')
+                            out.deleteCharAt(out.length()-1);
+                        mapped = pair[1];
+                        break;
+                    }
+            }
+
+            if (mapped != null) out.append(mapped);
+            else if (ch.equals("्")) {
+                if (out.length() > 0 && out.charAt(out.length()-1) == 'a')
+                    out.deleteCharAt(out.length()-1);
+            } else if (ch.equals("ं") || ch.equals("ँ")) out.append("n");
+            else if (ch.equals("ः")) out.append("h");
+            else if (ch.equals("़")) { }
+            else if (ch.matches("[a-zA-Z0-9]")) out.append(ch);
+        }
+
+        if (out.length() > 0 && out.charAt(out.length()-1) == 'a') {
+            out.deleteCharAt(out.length()-1);
+        }
+
+        return out.toString();
+    }
+
     String canonicalContactName(String name) {
-        String n = normalize(name);
+        String cleaned = name.toLowerCase(Locale.ROOT)
+            .replaceAll("[^\\p{L}\\p{N}\\s]", " ")
+            .trim();
+
+        cleaned = cleaned.replaceAll(
+            "(?i)\\s*(bhai|भाई|bro|ब्रो|bhaiya|भैया|ji|jii|जी|sir)$", ""
+        ).trim();
+
+        String n = normalize(cleaned);
+
+        if (n.equals("अमित")) return "amit";
+        if (n.equals("मयंक")) return "mayank";
 
         String[] birendraVariants = {
             "बिरेंद्र", "बिरेन्द्र", "वीरेंद्र", "विरेंद्र",
-            "बिरेन", "बिरेन्द्र", "बिरेंदर",
-            "birender", "virendra", "veerendra",
-            "birendra", "birindar"
+            "बिरेन", "बिरेंदर", "birender", "virendra",
+            "veerendra", "birendra", "birindar"
         };
 
         for (String variant : birendraVariants) {
-            if (n.equals(normalize(variant))) {
-                return "birendra";
-            }
+            if (n.equals(normalize(variant))) return "birendra";
         }
 
-        n = n.replaceAll("(bhai|भाई|ji|jii|जी|sir)$", "");
-        return n;
+        return normalize(transliterateHindi(cleaned));
     }
 
     String englishAlias(String s) {
@@ -741,7 +818,7 @@ public class MainActivity extends Activity {
 
         java.util.regex.Matcher matcher =
             java.util.regex.Pattern.compile(
-                "^(.+?)\\s+(?:को|ko)\\s+(.+?)(?:\\s+(?:लिखो|लिख|likho|likh|भेजो|भेज|bhejo|bhej|send|message|मैसेज करो))?$",
+                "^(.+?)\\s+(?:को|ko)\\s+(.+)$",
                 java.util.regex.Pattern.CASE_INSENSITIVE
             ).matcher(q);
 
@@ -753,8 +830,8 @@ public class MainActivity extends Activity {
         String contactName = matcher.group(1).trim();
         String message = matcher.group(2).trim();
         message = message
-            .replaceAll("(?i)^(?:msg|message|मैसेज|संदेश)\\s*", "")
-            .replaceAll("(?i)\\s*(?:karo|करो|bhejo|भेजो|bhej|भेज|send|likho|लिखो|likh|लिख)$", "")
+            .replaceAll("(?i)^(?:(?:msg|message|मैसेज|संदेश)\\s*(?:(?:karo|करो)\\s*)?|(?:karo|करो)\\s*(?:msg|message|मैसेज|संदेश)\\s*)", "")
+            .replaceAll("(?i)\\s*(?:(?:msg|message|मैसेज|संदेश)\\s*)?(?:karo|करो|bhejo|भेजो|bhej|भेज|send|likho|लिखो|likh|लिख)$", "")
             .trim();
 
         if (contactName.isEmpty() || message.isEmpty()) {
