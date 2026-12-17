@@ -707,8 +707,9 @@ public class MainActivity extends Activity {
                 .replace("whats app", "whatsapp");
 
         boolean hasWhatsApp = lowerCommand.contains("whatsapp");
-        boolean hasRecipient = lowerCommand.matches("(?s).*\\bko\\b.*")
-                || lowerCommand.contains(" को ");
+        boolean hasRecipient = java.util.regex.Pattern.compile(
+                "(?iu)(?:\\bko\\b|को)")
+                .matcher(lowerCommand).find();
         boolean hasMessageAction =
                 lowerCommand.contains("लिख")
                 || lowerCommand.contains("likh")
@@ -842,7 +843,7 @@ public class MainActivity extends Activity {
             .replaceAll("(?i)\\s*(?:(?:msg|message|मैसेज|संदेश)\\s*)?(?:karo|करो|bhejo|भेजो|bhej|भेज|send|likho|लिखो|likh|लिख)$", "")
             .trim();
 
-        if (contactName.isEmpty() || message.isEmpty()) {
+        if (contactName.isEmpty()) {
             status.setText("Contact aur message dobara boliye");
             return;
         }
@@ -876,7 +877,9 @@ public class MainActivity extends Activity {
                         boolean exact = candidate.equals(wanted);
                         boolean prefix = wanted.length() >= 4 &&
                                 candidate.startsWith(wanted);
-                        if (exact || prefix) {
+                        boolean containsName = wanted.length() >= 3
+                                && candidate.contains(wanted);
+                        if (exact || prefix || containsName) {
                             String digits = number.replaceAll("\\D", "");
                             if (digits.length() == 10) digits = "91" + digits;
                             if (!digits.isEmpty()) matches.put(digits, name);
@@ -900,8 +903,14 @@ public class MainActivity extends Activity {
 
         new AlertDialog.Builder(this)
             .setTitle("Contact confirm karein")
-            .setItems(names, (dialog, which) ->
-                openWhatsAppDraft(numbers[which], whatsappMessage))
+            .setItems(names, (dialog, which) -> {
+                if (whatsappMessage.isEmpty()) {
+                    openWhatsAppDraft(numbers[which], "");
+                    status.setText("Chat opened. Ab apna message boliye.");
+                } else {
+                    openWhatsAppDraft(numbers[which], whatsappMessage);
+                }
+            })
             .setNegativeButton("Cancel", null)
             .show();
     }
