@@ -253,14 +253,22 @@ public class MainActivity extends Activity {
             ArrayList<String> words = data.getStringArrayListExtra(
                     RecognizerIntent.EXTRA_RESULTS);
             if(words != null && !words.isEmpty()) {
-                String spoken = words.get(0);
-                input.setText(spoken);
+                String[] choices = words.toArray(new String[0]);
 
                 new AlertDialog.Builder(this)
-                    .setTitle("SATYAM AI ne ye suna:")
-                    .setMessage(spoken)
-                    .setPositiveButton("Continue", (dialog, which) ->
-                        executeCommand(spoken))
+                    .setTitle("Sahi voice command chunein")
+                    .setItems(choices, (dialog, which) -> {
+                        String spoken = choices[which];
+                        input.setText(spoken);
+
+                        new AlertDialog.Builder(this)
+                            .setTitle("SATYAM AI ne ye suna:")
+                            .setMessage(spoken)
+                            .setPositiveButton("Continue", (d, w) ->
+                                executeCommand(spoken))
+                            .setNegativeButton("Cancel", null)
+                            .show();
+                    })
                     .setNegativeButton("Cancel", null)
                     .show();
             }
